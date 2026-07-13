@@ -51,6 +51,13 @@ class Settings(BaseSettings):
     read_only: bool = Field(default=False, validation_alias="READ_ONLY")
     approve_writes: bool = Field(default=False, validation_alias="RCMCP_APPROVE_WRITES")
 
+    # --- Bot identity (message display) ---
+    # When set, posted messages display this name instead of the account's name
+    # (the account still owns the message). Optional avatar via emoji or URL.
+    bot_alias: str = Field(default="", validation_alias="RCMCP_BOT_ALIAS")
+    bot_emoji: str = Field(default="", validation_alias="RCMCP_BOT_EMOJI")
+    bot_avatar_url: str = Field(default="", validation_alias="RCMCP_BOT_AVATAR_URL")
+
     # --- Transport / server ---
     port: int = Field(default=8000, validation_alias="MCP_PORT")
     host: str = Field(default="0.0.0.0", validation_alias="RCMCP_HOST")

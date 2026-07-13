@@ -18,6 +18,7 @@ from rocketchat_mcp.deps import build_runtime, set_runtime
 @pytest.fixture
 def settings(**overrides: Any) -> Settings:
     return Settings(
+        _env_file=None,  # isolate tests from the developer's .env
         url="https://chat.example.com",  # type: ignore[arg-type]
         auth_token="test-token",
         user_id="test-user",
