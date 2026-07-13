@@ -12,6 +12,12 @@ from rocketchat_mcp.rocketchat import RocketChatClient, RoomResolver
 from .conftest import API
 
 
+def _mock_no_subscriptions() -> None:
+    respx.get(f"{API}/subscriptions.get").mock(
+        return_value=httpx.Response(200, json={"update": []})
+    )
+
+
 @respx.mock
 async def test_error_mapping_401(settings):
     respx.get(f"{API}/channels.list").mock(return_value=httpx.Response(401, text="nope"))
@@ -59,10 +65,54 @@ async def test_download_ssrf_guard_rejects_other_host(settings):
 async def test_resolve_unknown_raises_not_found(settings):
     respx.get(f"{API}/channels.info").mock(return_value=httpx.Response(404))
     respx.get(f"{API}/groups.info").mock(return_value=httpx.Response(404))
+    _mock_no_subscriptions()
+    respx.get(f"{API}/spotlight").mock(return_value=httpx.Response(200, json={"rooms": []}))
     async with RocketChatClient(settings) as client:
         resolver = RoomResolver(client, ttl_s=999)
         with pytest.raises(NotFound):
             await resolver.resolve("ghost")
+
+
+@respx.mock
+async def test_resolve_discussion_by_display_name_via_subscription(settings):
+    # A Discussion: internal name is an opaque slug, display name is fname.
+    # channels.info/groups.info miss it; the subscriptions scan matches fname.
+    respx.get(f"{API}/channels.info").mock(return_value=httpx.Response(404))
+    respx.get(f"{API}/groups.info").mock(return_value=httpx.Response(404))
+    sub = {"rid": "D1", "name": "CeZ6pnoJzgaqgEz24", "fname": "AI-ML-Skynet", "t": "c"}
+    respx.get(f"{API}/subscriptions.get").mock(
+        return_value=httpx.Response(200, json={"update": [sub]})
+    )
+    async with RocketChatClient(settings) as client:
+        resolver = RoomResolver(client, ttl_s=999)
+        room = await resolver.resolve("AI-ML-Skynet")
+        assert room.room_id == "D1"
+        assert room.name == "CeZ6pnoJzgaqgEz24"  # internal slug used for posting
+
+
+@respx.mock
+async def test_resolve_falls_back_to_spotlight(settings):
+    respx.get(f"{API}/channels.info").mock(return_value=httpx.Response(404))
+    respx.get(f"{API}/groups.info").mock(return_value=httpx.Response(404))
+    _mock_no_subscriptions()
+    room = {"_id": "P2", "name": "public-slug", "fname": "Public Room", "t": "c"}
+    respx.get(f"{API}/spotlight").mock(return_value=httpx.Response(200, json={"rooms": [room]}))
+    async with RocketChatClient(settings) as client:
+        resolver = RoomResolver(client, ttl_s=999)
+        resolved = await resolver.resolve("Public Room")
+        assert resolved.room_id == "P2"
+
+
+@respx.mock
+async def test_no_match_raises_not_found(settings):
+    respx.get(f"{API}/channels.info").mock(return_value=httpx.Response(404))
+    respx.get(f"{API}/groups.info").mock(return_value=httpx.Response(404))
+    _mock_no_subscriptions()
+    respx.get(f"{API}/spotlight").mock(return_value=httpx.Response(200, json={"rooms": []}))
+    async with RocketChatClient(settings) as client:
+        resolver = RoomResolver(client, ttl_s=999)
+        with pytest.raises(NotFound):
+            await resolver.resolve("AI-ML-Skynet")
 
 
 @respx.mock

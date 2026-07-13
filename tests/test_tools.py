@@ -68,8 +68,15 @@ async def test_full_tool_count():
     assert len(tools) == 28, sorted(tools)
 
 
+def _mock_channel(name: str = "general", room_id: str = "R1"):
+    respx.get(f"{API}/channels.info").mock(
+        return_value=httpx.Response(200, json={"channel": {"_id": room_id, "name": name, "t": "c"}})
+    )
+
+
 @respx.mock
 async def test_send_message_writes_and_audits():
+    _mock_channel()
     sent = {"_id": "new", "ts": "2026-07-13T10:00:00Z"}
     respx.post(f"{API}/chat.postMessage").mock(
         return_value=httpx.Response(200, json={"message": sent})
@@ -83,6 +90,7 @@ async def test_send_message_writes_and_audits():
 
 @respx.mock
 async def test_bot_alias_applied_to_send_message():
+    _mock_channel()
     route = respx.post(f"{API}/chat.postMessage").mock(
         return_value=httpx.Response(200, json={"message": {"_id": "x", "ts": "t"}})
     )
@@ -98,6 +106,7 @@ async def test_bot_alias_applied_to_send_message():
 
 @respx.mock
 async def test_no_identity_fields_when_alias_unset():
+    _mock_channel()
     route = respx.post(f"{API}/chat.postMessage").mock(
         return_value=httpx.Response(200, json={"message": {"_id": "x", "ts": "t"}})
     )
@@ -114,6 +123,10 @@ async def test_no_identity_fields_when_alias_unset():
 async def test_error_rendered_as_envelope():
     respx.get(f"{API}/channels.info").mock(return_value=httpx.Response(404))
     respx.get(f"{API}/groups.info").mock(return_value=httpx.Response(404))
+    respx.get(f"{API}/subscriptions.get").mock(
+        return_value=httpx.Response(200, json={"update": []})
+    )
+    respx.get(f"{API}/spotlight").mock(return_value=httpx.Response(200, json={"rooms": []}))
     mcp = build_mcp(_settings())
     async with Client(mcp) as client:
         result = await client.call_tool("get_channel_info", {"channel": "ghost"})
