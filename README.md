@@ -54,9 +54,23 @@ prefix — notably `RCMCP_APPROVE_WRITES`, `RCMCP_GATEWAY_TOKENS`
 ```bash
 uv run ruff check .
 uv run mypy src
-uv run pytest          # respx-mocked, no live server needed
-uv run pytest -m live  # optional integration tests (needs a live Rocket.Chat)
+uv run pytest -m "not live"   # default: respx-mocked, no live server needed
 ```
+
+### Live integration tests
+
+`tests/test_live.py` exercises the server against a **real** Rocket.Chat. They
+are excluded from the default suite and CI, and only touch a dedicated test
+channel (default `mcp-test`), cleaning up every message they create. The
+configured account must be a member of that channel.
+
+```bash
+RCMCP_LIVE=1 RCMCP_TEST_CHANNEL=mcp-test \
+ROCKETCHAT_URL=... ROCKETCHAT_AUTH_TOKEN=... ROCKETCHAT_USER_ID=... \
+uv run pytest -m live
+```
+
+Pin/react tests skip automatically when the account lacks those permissions.
 
 ## Deployment
 
