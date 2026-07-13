@@ -100,8 +100,15 @@ class RocketChatService:
         room = await self._rooms.resolve(channel)
         endpoint = "/groups.info" if room.room_type == "p" else "/channels.info"
         key = "group" if room.room_type == "p" else "channel"
-        data = await self._c.get(endpoint, params={"roomId": room.room_id})
-        return self._channel_obj(data.get(key) or {})
+        # Discussions may not answer *.info by id; fall back to the resolved room.
+        info: Json = {}
+        try:
+            data = await self._c.get(endpoint, params={"roomId": room.room_id})
+            info = data.get(key) or {}
+        except RocketChatError:
+            info = {}
+        merged = {"_id": room.room_id, "name": room.name, "t": room.room_type, **info}
+        return self._channel_obj(merged)
 
     async def list_groups(self, count: int, offset: int) -> Json:
         data = await self._c.get("/groups.listAll", params=self._paging(count, offset))
@@ -233,13 +240,17 @@ class RocketChatService:
         }
 
     async def send_message(self, channel: str, text: str) -> Json:
-        payload = {"channel": channel, "text": text, **self._identity()}
+        # Resolve first so display names and discussions post correctly
+        # (postMessage's channel param only accepts the internal name).
+        room = await self._rooms.resolve(channel)
+        payload = {"channel": room.name, "text": text, **self._identity()}
         data = await self._c.post("/chat.postMessage", payload)
         msg = data.get("message") or {}
         return {
             "status": "sent",
             "id": msg.get("_id"),
-            "channel": channel,
+            "channel": room.name,
+            "room_id": room.room_id,
             "ts": msg.get("ts"),
         }
 
