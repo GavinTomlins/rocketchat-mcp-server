@@ -95,6 +95,8 @@ New consequential decisions are recorded as additional numbered ADRs.
 
 - [System design](docs/design/SYSTEM-DESIGN.md) — FastMCP adoption design, tool
   parity, delivery phases.
+- [Bot identity](docs/BOT-IDENTITY.md) — message alias vs a dedicated bot
+  account, and how to set one up.
 - [Architecture Decision Records](docs/adr/) — see above.
 - [Security review](docs/security/SNICKERS-REVIEW-2026-07-13.md) — Snickers /
   Snyk agent-security findings and their dispositions.
