@@ -86,6 +86,8 @@ lives in ADRs under [`docs/adr/`](docs/adr/):
 - [ADR 0001 — A systematic approach to building MCP servers](docs/adr/0001-systematic-approach-to-mcp-servers.md)
   — the house standard for architecture, AI governance, observability, and
   engineering practice that this repository implements.
+- [ADR 0002 — Per-principal upstream identity (multi-tenant)](docs/adr/0002-per-principal-upstream-identity.md)
+  — opt-in per-caller Rocket.Chat credentials so actions are attributable.
 
 New consequential decisions are recorded as additional numbered ADRs.
 

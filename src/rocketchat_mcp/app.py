@@ -9,6 +9,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from .config import Settings
+from .identity import reset_principal, set_principal
 from .logging import get_logger
 
 log = get_logger("rocketchat_mcp.gateway")
@@ -35,7 +36,13 @@ class GatewayMiddleware(BaseHTTPMiddleware):
             log.info("gateway_denied", path=request.url.path)
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         request.scope["principal"] = principal
-        return await call_next(request)
+        # Bind the principal so the upstream client can select per-tenant
+        # credentials for this request (OP#9818).
+        token_ctx = set_principal(principal)
+        try:
+            return await call_next(request)
+        finally:
+            reset_principal(token_ctx)
 
 
 def build_http_app(mcp: FastMCP, settings: Settings) -> Starlette:

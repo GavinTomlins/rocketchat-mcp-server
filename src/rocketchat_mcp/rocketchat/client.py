@@ -21,6 +21,7 @@ from tenacity import (
 
 from ..config import Settings
 from ..errors import RateLimited, RCTimeout, RocketChatError, from_status
+from ..identity import get_principal
 from ..logging import get_logger
 
 log = get_logger(__name__)
@@ -72,6 +73,15 @@ class RocketChatClient:
             raise RuntimeError("client not opened; call open() in the server lifespan")
         return self._client
 
+    def _auth_override(self) -> dict[str, str] | None:
+        """Per-principal upstream credentials for this request, if configured
+        (OP#9818). Returns None to use the default account's headers."""
+        creds = self._settings.credentials_for(get_principal())
+        if creds is None:
+            return None
+        user_id, token = creds
+        return {"X-User-Id": user_id, "X-Auth-Token": token}
+
     # --- core request ---
     def _raise_for_status(self, resp: httpx.Response, endpoint: str) -> None:
         if resp.status_code < 400:
@@ -92,7 +102,7 @@ class RocketChatClient:
     )
     async def get(self, endpoint: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         try:
-            resp = await self._http.get(endpoint, params=params)
+            resp = await self._http.get(endpoint, params=params, headers=self._auth_override())
         except httpx.TimeoutException as e:
             raise RCTimeout(f"timeout: {endpoint}") from e
         self._raise_for_status(resp, endpoint)
@@ -101,7 +111,7 @@ class RocketChatClient:
     async def post(self, endpoint: str, json: dict[str, Any]) -> dict[str, Any]:
         """POST — never retried (writes must not be duplicated)."""
         try:
-            resp = await self._http.post(endpoint, json=json)
+            resp = await self._http.post(endpoint, json=json, headers=self._auth_override())
         except httpx.TimeoutException as e:
             raise RCTimeout(f"timeout: {endpoint}") from e
         self._raise_for_status(resp, endpoint)
@@ -120,7 +130,9 @@ class RocketChatClient:
         files = {"file": (filename, content, mime_type or "application/octet-stream")}
         data = {"description": message} if message else None
         try:
-            resp = await self._http.post(endpoint, files=files, data=data)
+            resp = await self._http.post(
+                endpoint, files=files, data=data, headers=self._auth_override()
+            )
         except httpx.TimeoutException as e:
             raise RCTimeout(f"timeout: {endpoint}") from e
         self._raise_for_status(resp, endpoint)
@@ -144,7 +156,7 @@ class RocketChatClient:
                 hint="download_file only fetches from the configured Rocket.Chat server.",
             )
         data = bytearray()
-        async with self._http.stream("GET", absolute) as resp:
+        async with self._http.stream("GET", absolute, headers=self._auth_override()) as resp:
             self._raise_for_status(resp, absolute)
             content_type = resp.headers.get("Content-Type", "").split(";")[0].strip()
             async for chunk in resp.aiter_bytes():
