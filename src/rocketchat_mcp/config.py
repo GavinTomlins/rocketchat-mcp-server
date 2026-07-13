@@ -78,6 +78,11 @@ class Settings(BaseSettings):
     # Format: "token1:principal1,token2:principal2"
     gateway_tokens: str = Field(default="", validation_alias="RCMCP_GATEWAY_TOKENS")
 
+    # Per-principal upstream identity (multi-tenant, opt-in). Maps a gateway
+    # principal to its own Rocket.Chat user id + token so actions are attributed
+    # to the real caller. Format: "principal=userId:authToken,principal2=..."
+    principal_tokens: str = Field(default="", validation_alias="RCMCP_PRINCIPAL_TOKENS")
+
     # --- Observability ---
     log_level: str = Field(default="INFO", validation_alias="RCMCP_LOG_LEVEL")
     log_json: bool = Field(default=True, validation_alias="RCMCP_LOG_JSON")
@@ -98,6 +103,19 @@ class Settings(BaseSettings):
     @property
     def api_base(self) -> str:
         return f"{self.base_url}/api/v1"
+
+    def credentials_for(self, principal: str | None) -> tuple[str, str] | None:
+        """Return ``(user_id, auth_token)`` for a principal, or None to use the
+        default account. Opt-in via ``RCMCP_PRINCIPAL_TOKENS``."""
+        if not self.principal_tokens or not principal:
+            return None
+        for pair in self.principal_tokens.split(","):
+            name, _, creds = pair.partition("=")
+            if name.strip() == principal:
+                user_id, _, token = creds.partition(":")
+                if user_id.strip() and token.strip():
+                    return user_id.strip(), token.strip()
+        return None
 
     def resolve_principal(self, token: str | None) -> str | None:
         """Constant-time match of a bearer token to a principal name."""
