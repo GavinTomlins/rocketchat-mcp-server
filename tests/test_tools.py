@@ -14,6 +14,7 @@ from .conftest import API, message
 
 def _settings(**overrides) -> Settings:
     return Settings(
+        _env_file=None,  # isolate tests from the developer's .env
         url="https://chat.example.com",  # type: ignore[arg-type]
         auth_token="t",
         user_id="u",
@@ -78,6 +79,35 @@ async def test_send_message_writes_and_audits():
         result = await client.call_tool("send_message", {"channel": "general", "text": "hi"})
     assert result.data["status"] == "sent"
     assert result.data["id"] == "new"
+
+
+@respx.mock
+async def test_bot_alias_applied_to_send_message():
+    route = respx.post(f"{API}/chat.postMessage").mock(
+        return_value=httpx.Response(200, json={"message": {"_id": "x", "ts": "t"}})
+    )
+    mcp = build_mcp(_settings(bot_alias="RocketBot", bot_emoji=":robot:"))
+    async with Client(mcp) as client:
+        await client.call_tool("send_message", {"channel": "general", "text": "hi"})
+    import json
+
+    body = json.loads(route.calls.last.request.content)
+    assert body["alias"] == "RocketBot"
+    assert body["emoji"] == ":robot:"
+
+
+@respx.mock
+async def test_no_identity_fields_when_alias_unset():
+    route = respx.post(f"{API}/chat.postMessage").mock(
+        return_value=httpx.Response(200, json={"message": {"_id": "x", "ts": "t"}})
+    )
+    mcp = build_mcp(_settings())
+    async with Client(mcp) as client:
+        await client.call_tool("send_message", {"channel": "general", "text": "hi"})
+    import json
+
+    body = json.loads(route.calls.last.request.content)
+    assert "alias" not in body and "emoji" not in body
 
 
 @respx.mock

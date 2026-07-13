@@ -63,3 +63,20 @@ async def test_resolve_unknown_raises_not_found(settings):
         resolver = RoomResolver(client, ttl_s=999)
         with pytest.raises(NotFound):
             await resolver.resolve("ghost")
+
+
+@respx.mock
+async def test_resolve_group_when_channels_info_returns_400_room_not_found(settings):
+    # Rocket.Chat returns HTTP 400 (not 404) for a name that is a private group;
+    # the resolver must still fall through to groups.info.
+    body = {"success": False, "error": "...does not match any channel [error-room-not-found]"}
+    respx.get(f"{API}/channels.info").mock(return_value=httpx.Response(400, json=body))
+    group = {"_id": "P9", "name": "AI-ML-Skynet", "t": "p"}
+    respx.get(f"{API}/groups.info").mock(
+        return_value=httpx.Response(200, json={"group": group})
+    )
+    async with RocketChatClient(settings) as client:
+        resolver = RoomResolver(client, ttl_s=999)
+        room = await resolver.resolve("AI-ML-Skynet")
+        assert room.room_id == "P9"
+        assert room.room_type == "p"

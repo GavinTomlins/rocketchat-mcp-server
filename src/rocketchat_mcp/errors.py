@@ -84,14 +84,21 @@ class ValidationError(RocketChatError):
 def from_status(
     status: int, endpoint: str, body: str = "", retry_after: float | None = None
 ) -> RocketChatError:
-    """Map an HTTP status code to a typed error."""
+    """Map an HTTP status code (and Rocket.Chat error body) to a typed error.
+
+    Rocket.Chat returns HTTP 400 — not 404 — for a missing room
+    (``error-room-not-found`` / ``invalid-channel``), so those bodies are
+    mapped to :class:`NotFound` regardless of status. This lets the room
+    resolver fall through from channels to groups correctly.
+    """
     detail = f"{endpoint}: {body}".strip().rstrip(":").strip()
+    lowered = body.lower()
     if status == 401:
         return Unauthorized(f"unauthorized - {detail}")
     if status == 403:
         return Forbidden(f"forbidden: {detail}")
-    if status == 404:
-        return NotFound(f"not found: {detail}")
     if status == 429:
         return RateLimited(f"rate limited: {detail}", retry_after=retry_after)
+    if status == 404 or "room-not-found" in lowered or "invalid-channel" in lowered:
+        return NotFound(f"not found: {detail}")
     return RocketChatError(f"HTTP {status}: {detail}")

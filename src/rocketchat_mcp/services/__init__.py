@@ -37,6 +37,18 @@ class RocketChatService:
     def _fmt(self, msg: Json) -> Json:
         return format_message(msg, self._base)
 
+    def _identity(self) -> dict[str, Any]:
+        """Optional display-identity fields (alias/emoji/avatar) for outgoing
+        messages. Empty when no bot identity is configured."""
+        fields: dict[str, Any] = {}
+        if self._s.bot_alias:
+            fields["alias"] = self._s.bot_alias
+        if self._s.bot_emoji:
+            fields["emoji"] = self._s.bot_emoji
+        if self._s.bot_avatar_url:
+            fields["avatar"] = self._s.bot_avatar_url
+        return fields
+
     def _shape_messages(self, raw: list[Json], *, group: bool, compact: bool) -> list[Json]:
         items = [self._fmt(m) for m in raw or []]
         if group:
@@ -221,7 +233,8 @@ class RocketChatService:
         }
 
     async def send_message(self, channel: str, text: str) -> Json:
-        data = await self._c.post("/chat.postMessage", {"channel": channel, "text": text})
+        payload = {"channel": channel, "text": text, **self._identity()}
+        data = await self._c.post("/chat.postMessage", payload)
         msg = data.get("message") or {}
         return {
             "status": "sent",
@@ -262,9 +275,8 @@ class RocketChatService:
                     f"could not resolve room for thread {thread_id}",
                     hint="Pass the channel explicitly.",
                 )
-        data = await self._c.post(
-            "/chat.sendMessage", {"message": {"rid": rid, "msg": text, "tmid": thread_id}}
-        )
+        message = {"rid": rid, "msg": text, "tmid": thread_id, **self._identity()}
+        data = await self._c.post("/chat.sendMessage", {"message": message})
         msg = data.get("message") or {}
         return {
             "status": "sent",
@@ -337,7 +349,8 @@ class RocketChatService:
     async def send_dm(self, username: str, text: str) -> Json:
         created = await self._c.post("/im.create", {"username": username})
         rid = (created.get("room") or {}).get("_id")
-        data = await self._c.post("/chat.sendMessage", {"message": {"rid": rid, "msg": text}})
+        message = {"rid": rid, "msg": text, **self._identity()}
+        data = await self._c.post("/chat.sendMessage", {"message": message})
         msg = data.get("message") or {}
         return {
             "status": "sent",
