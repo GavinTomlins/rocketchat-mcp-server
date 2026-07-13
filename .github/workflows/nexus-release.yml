@@ -1,0 +1,19 @@
+name: nexus-release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag override"
+        required: false
+
+jobs:
+  release:
+    uses: enyonee/.github/.github/workflows/nexus-push.yml@main
+    with:
+      image_name: rocketchat-mcp-fastmcp
+      platforms: linux/amd64,linux/arm64
+      tag: ${{ inputs.tag }}
+    secrets: inherit

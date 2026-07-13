@@ -1,0 +1,25 @@
+# Podman systemd quadlet unit. Install to /etc/containers/systemd/ (rootful)
+# or ~/.config/containers/systemd/ (rootless), then `systemctl daemon-reload`
+# and `systemctl start rocketchat-mcp`.
+[Unit]
+Description=Rocket.Chat MCP server (FastMCP)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=registry.example.com/rocketchat-mcp-fastmcp:latest
+ContainerName=rocketchat-mcp
+PublishPort=8000:8000
+# Provide secrets via an environment file managed outside the unit.
+EnvironmentFile=/etc/rocketchat-mcp/rocketchat-mcp.env
+# Rootless-friendly hardening.
+NoNewPrivileges=true
+DropCapability=ALL
+ReadOnly=true
+
+[Service]
+Restart=always
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target default.target
